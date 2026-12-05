@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>wallpaper-accent — OKLCH Adaptive Accent Extractor Demo</title>
+  </head>
+  <body>
+    <main class="studio">
+      <header class="topbar">
+        <div>
+          <span class="eyebrow">ZERO-DEPENDENCY OKLCH COLOR ENGINE</span>
+          <h1>wallpaper-accent</h1>
+          <p class="subtitle">
+            Extracts a perceptually balanced OKLCH accent hue (<code>--hue</code>) from any wallpaper or hex palette using chroma-weighted circular mean.
+          </p>
+        </div>
+        <a class="repo-link" href="https://github.com/Darcy-1024/wallpaper-accent" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+      </header>
+
+      <section class="workspace">
+        <div class="panel">
+          <div class="panel-head">
+            <h2>1. Pick a Wallpaper or Upload</h2>
+            <label class="upload-btn">
+              Upload Image
+              <input id="file-input" type="file" accept="image/*" hidden />
+            </label>
+          </div>
+
+          <div class="stage">
+            <img id="active-wallpaper" alt="Selected wallpaper preview" />
+            <div class="hue-pill">
+              <span class="swatch-dot" id="hue-dot"></span>
+              <span>--hue: <strong id="hue-value">—</strong>°</span>
+            </div>
+          </div>
+
+          <div id="presets" class="presets"></div>
+
+          <div class="palette-box">
+            <label for="hex-input">Or extract directly from Hex Palette (comma-separated):</label>
+            <div class="palette-row">
+              <input id="hex-input" type="text" value="#1e1b4b, #6366f1, #a855f7, #f472b6" />
+              <button id="apply-hex" type="button" class="btn-secondary">Extract Hex</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel preview-panel">
+          <div class="panel-head">
+            <h2>2. Live OKLCH Theme Preview</h2>
+            <span id="source-badge" class="badge">Canvas Extraction</span>
+          </div>
+
+          <div class="tokens-row">
+            <div class="token-chip">
+              <span class="chip-color c-primary"></span>
+              <code>oklch(0.62 0.19 var(--hue))</code>
+            </div>
+            <div class="token-chip">
+              <span class="chip-color c-soft"></span>
+              <code>oklch(0.94 0.04 var(--hue))</code>
+            </div>
+            <div class="token-chip">
+              <span class="chip-color c-deep"></span>
+              <code>oklch(0.28 0.08 var(--hue))</code>
+            </div>
+          </div>
+
+          <div class="ui-showcase">
+            <div class="mock-card">
+              <div class="mock-badge">Adaptive Accent Active</div>
+              <h3>Perceptually Uniform UI Tokens</h3>
+              <p>
+                Because OKLCH separates lightness and chroma from hue, shifting a single <code>--hue</code> variable keeps contrast and visual weight steady across every surface.
+              </p>
+              <div class="mock-actions">
+                <button class="btn-accent" type="button">Primary Action</button>
+                <button class="btn-ghost" type="button">Secondary</button>
+              </div>
+              <div class="mock-progress">
+                <div class="mock-progress-bar"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="code-box">
+            <span class="code-label">CSS Integration</span>
+            <pre id="css-snippet">:root {
+  --hue: 250;
+  --accent: oklch(0.62 0.19 var(--hue));
+}</pre>
+          </div>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="/src/demo/main.ts"></script>
+  </body>
+</html>
