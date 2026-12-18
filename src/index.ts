@@ -95,6 +95,7 @@ export type WallpaperAccentOptions = {
 	eventName?: string;
 	resolveActiveElement?: () => HTMLElement | null;
 	isDisabled?: () => boolean;
+	mediaQueries?: readonly string[];
 };
 
 export function applyHue(hue: number, cssVar = "--hue", target?: HTMLElement): void {
@@ -125,34 +126,94 @@ export function createWallpaperAccent({
 	eventName = "wallpaper-hue-change",
 	resolveActiveElement,
 	isDisabled,
+	mediaQueries = [],
 }: WallpaperAccentOptions = {}) {
-	const isEnabled = (): boolean =>
-		typeof window !== "undefined" && window.localStorage.getItem(storageKey) === "true";
+	let enabledInMemory = false;
+	let storageWriteFailed = false;
+	let lastAppliedHue: number | null = null;
+	let pendingImages = new WeakSet<HTMLImageElement>();
+	let loadController = new AbortController();
+	let mountCount = 0;
+
+	function isEnabled(): boolean {
+		if (typeof window === "undefined") return false;
+		if (!storageWriteFailed) {
+			try {
+				enabledInMemory = window.localStorage.getItem(storageKey) === "true";
+			} catch {
+				// Keep the last known preference when storage cannot be read.
+			}
+		}
+		return enabledInMemory;
+	}
+
+	function watchImage(img: HTMLImageElement): void {
+		if (img.complete || pendingImages.has(img)) return;
+		pendingImages.add(img);
+		img.addEventListener("load", () => {
+			pendingImages.delete(img);
+			if (!isEnabled()) return;
+			const active = resolveActiveElement?.();
+			if (active && findImage(active) === img) apply();
+		}, { once: true, signal: loadController.signal });
+	}
 
 	function apply(): number | null {
 		if (typeof window === "undefined") return null;
 
-		const active = isEnabled() && !isDisabled?.() ? resolveActiveElement?.() : null;
+		const auto = isEnabled() && !isDisabled?.();
+		const active = auto ? resolveActiveElement?.() : null;
+		const img = active ? findImage(active) : null;
+		if (img) watchImage(img);
 		const extracted = active ? extractHueFromElement(active) : null;
+		if (auto && extracted === null) {
+			const root = document.documentElement;
+			const current = window.getComputedStyle(root).getPropertyValue(cssVar).trim();
+			if (current && Number.isFinite(Number(current))) {
+				lastAppliedHue = Number(current);
+				return lastAppliedHue;
+			}
+			if (lastAppliedHue !== null) {
+				applyHue(lastAppliedHue, cssVar);
+				return lastAppliedHue;
+			}
+		}
 		const hue = extracted ?? (typeof fallbackHue === "function" ? fallbackHue() : fallbackHue);
 		if (hue === undefined) return null;
 
 		applyHue(hue, cssVar);
+		if (Number.isFinite(hue)) lastAppliedHue = hue;
 		window.dispatchEvent(new CustomEvent(eventName, { detail: { hue, auto: extracted !== null } }));
 		return hue;
 	}
 
 	function setEnabled(enabled: boolean): number | null {
 		if (typeof window === "undefined") return null;
-		window.localStorage.setItem(storageKey, String(enabled));
+		enabledInMemory = enabled;
+		try {
+			window.localStorage.setItem(storageKey, String(enabled));
+			storageWriteFailed = false;
+		} catch {
+			// A stale stored value must not override the in-memory preference.
+			storageWriteFailed = true;
+		}
 		return apply();
 	}
 
 	function mount(events: readonly string[] = []): () => void {
 		const controller = new AbortController();
 		const { signal } = controller;
-		const cleanup = () => controller.abort();
-		if (typeof window === "undefined") return cleanup;
+		if (typeof window === "undefined") return () => controller.abort();
+		mountCount++;
+		const cleanup = () => {
+			if (signal.aborted) return;
+			controller.abort();
+			if (--mountCount === 0) {
+				loadController.abort();
+				loadController = new AbortController();
+				pendingImages = new WeakSet<HTMLImageElement>();
+			}
+		};
 
 		const sync = () => {
 			if (isEnabled()) apply();
@@ -160,8 +221,12 @@ export function createWallpaperAccent({
 		for (const event of events) {
 			window.addEventListener(event, sync, { capture: true, signal });
 		}
+		for (const query of mediaQueries) {
+			window.matchMedia(query).addEventListener("change", sync, { signal });
+		}
 		document.addEventListener("load", (event) => {
 			if (!(event.target instanceof HTMLImageElement) || !isEnabled()) return;
+			if (pendingImages.has(event.target)) return;
 			const active = resolveActiveElement?.();
 			if (active && event.target === findImage(active)) apply();
 		}, { capture: true, signal });
